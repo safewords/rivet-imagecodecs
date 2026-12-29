@@ -1,5 +1,5 @@
 //! libtiff's sample images (pics-3.8.0) and test images (v4.6.0), and the
-//! TIFF in the BMP Suite's data (fetched by tools/fetch_corpora.py).
+//! TIFF in the BMP Suite's data (fetched by `tools/fetch_corpora.py`).
 //!
 //! The corpora give few reference renderings, so they are checked four
 //! ways: the PNM files libtiff ships beside some of its test images; files
@@ -127,7 +127,7 @@ fn libtiff_test_images_match_their_pnm_references() {
             }
             tiff::Samples::U8(v) => v.iter().map(|&s| u16::from(s)).collect(),
             tiff::Samples::U16(v) => v.clone(),
-            other => panic!("{tif}: {other:?}"),
+            other @ tiff::Samples::F32(_) => panic!("{tif}: {other:?}"),
         };
         assert_eq!(got, reference.samples, "{tif} differs from {pnm}");
         eprintln!("{tif} = {pnm}");
@@ -193,7 +193,7 @@ fn bit_depths_agree() {
             let got = load(&p).to_rgba8();
             let diffs: Vec<u32> = got.iter().zip(&reference).map(|(a, b)| u32::from(a.abs_diff(*b))).collect();
             let worst = *diffs.iter().max().unwrap();
-            let mean = diffs.iter().sum::<u32>() as f64 / diffs.len() as f64;
+            let mean = f64::from(diffs.iter().sum::<u32>()) / diffs.len() as f64;
             eprintln!("flower-{kind}-{depth:02}: worst {worst}, mean {mean:.2} levels from 16-bit");
             if kind == "palette" {
                 let bound = match depth {
@@ -224,6 +224,7 @@ fn bmp_suite_fax_tiff_matches_its_reference() {
 }
 
 #[test]
+#[allow(clippy::naive_bytecount, reason = "a test, not worth a dependency for counting")]
 fn fax_pages_decode_every_row() {
     // Group 3 1D and 2D, Group 4: a code error anywhere fails the decode, so
     // a clean decode of a full page exercises every table.

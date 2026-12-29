@@ -11,8 +11,7 @@ use std::path::{Path, PathBuf};
 /// (with a note on stderr) when it does not exist.
 pub fn corpora() -> Option<PathBuf> {
     let dir = std::env::var_os("RIVET_IMAGE_CORPORA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpora"));
+        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpora"), PathBuf::from);
     if dir.is_dir() {
         Some(dir)
     } else {
@@ -23,6 +22,7 @@ pub fn corpora() -> Option<PathBuf> {
 
 /// One corpus's directory (`bmpsuite`, `libtiff-pics`, `libtiff-test`,
 /// `gif-suite`), if fetched.
+#[must_use]
 pub fn corpus(name: &str) -> Option<PathBuf> {
     let d = corpora()?.join(name);
     if d.is_dir() {
@@ -39,6 +39,7 @@ pub struct Rng(u64);
 
 impl Rng {
     /// Seeded (a zero seed is replaced).
+    #[must_use]
     pub fn new(seed: u64) -> Self {
         Self(seed.max(1).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
     }
@@ -67,6 +68,7 @@ impl Rng {
 /// Damaged versions of `data`: every truncation at a spread of lengths, and
 /// `flips` copies with a few random bytes changed (some in the first 64
 /// bytes, where headers live).
+#[must_use]
 pub fn damaged(data: &[u8], seed: u64, flips: usize) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     let n = data.len();
@@ -104,6 +106,10 @@ pub struct Rgba {
 }
 
 /// Read a PNG (through rivet-png) as 8-bit RGBA, 16-bit samples rounded.
+///
+/// # Errors
+///
+/// What rivet-png said, if it refuses the file.
 pub fn read_png(bytes: &[u8]) -> Result<Rgba, String> {
     let png = rpng::decode(bytes).map_err(|e| e.to_string())?;
     Ok(Rgba { width: png.image.width, height: png.image.height, data: png.image.to_rgba8() })
@@ -126,6 +132,10 @@ pub struct Pnm {
 }
 
 /// Read a PNM file.
+///
+/// # Errors
+///
+/// If the header is malformed or the samples are cut short.
 pub fn read_pnm(bytes: &[u8]) -> Result<Pnm, String> {
     let mut pos = 0;
     let mut token = || -> Result<String, String> {

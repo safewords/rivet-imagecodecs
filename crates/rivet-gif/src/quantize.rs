@@ -21,6 +21,7 @@ fn unpack(c: u32) -> [u8; 3] {
 
 impl Histogram {
     /// An empty histogram.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -32,6 +33,7 @@ impl Histogram {
     }
 
     /// How many distinct colours have been counted.
+    #[must_use]
     pub fn distinct(&self) -> usize {
         self.counts.len()
     }
@@ -39,6 +41,7 @@ impl Histogram {
     /// A palette of at most `max` colours (at least 1). When the histogram
     /// has `max` colours or fewer they are returned exactly, in ascending
     /// order; otherwise median cut chooses them.
+    #[must_use]
     pub fn palette(&self, max: usize) -> Vec<[u8; 3]> {
         let max = max.max(1);
         let mut colours: Vec<(u32, u32)> = self.counts.iter().map(|(&c, &n)| (c, n)).collect();
@@ -133,12 +136,10 @@ fn median_cut(colours: &mut [(u32, u32)], max: usize) -> Vec<[u8; 3]> {
 /// colours nearest it. Skipped when that would be too slow.
 fn refine(colours: &[(u32, u32)], palette: &mut [[u8; 3]]) {
     let work = colours.len().saturating_mul(palette.len());
-    let passes = if work <= 1 << 24 {
-        2
-    } else if work <= 1 << 27 {
-        1
-    } else {
-        0
+    let passes = match work {
+        0..=0x100_0000 => 2,
+        0x100_0001..=0x800_0000 => 1,
+        _ => 0,
     };
     for _ in 0..passes {
         let mut sums = vec![[0u64; 4]; palette.len()];
@@ -161,6 +162,7 @@ fn refine(colours: &[(u32, u32)], palette: &mut [[u8; 3]]) {
 
 /// The index of the palette colour nearest `rgb` (squared Euclidean
 /// distance; the first of equals).
+#[must_use]
 pub fn nearest(palette: &[[u8; 3]], rgb: [u8; 3]) -> usize {
     let mut best = 0;
     let mut best_d = u32::MAX;
@@ -186,12 +188,14 @@ pub struct Mapper {
 
 impl Mapper {
     /// A mapper onto `palette` (at most 256 colours).
+    #[must_use]
     pub fn new(palette: Vec<[u8; 3]>) -> Self {
         debug_assert!(palette.len() <= 256);
         Self { palette, cache: HashMap::new() }
     }
 
     /// The palette.
+    #[must_use]
     pub fn palette(&self) -> &[[u8; 3]] {
         &self.palette
     }

@@ -1,4 +1,4 @@
-//! Writing a GIF89a from RGBA frames.
+//! Writing a `GIF89a` from RGBA frames.
 
 use crate::decode::Disposal;
 use crate::quantize::{Histogram, Mapper};
@@ -54,6 +54,11 @@ impl Default for EncodeOptions {
 }
 
 /// Encode one still image (`width × height × 4` bytes of RGBA).
+///
+/// # Errors
+///
+/// [`Error::BadInput`] if a side is 0, `rgba` is not `width × height × 4`
+/// bytes, or an option is out of range.
 pub fn encode(width: u16, height: u16, rgba: &[u8], options: &EncodeOptions) -> Result<Vec<u8>> {
     let mut e = Encoder::new(width, height, options.clone())?;
     e.add_frame(rgba, 0)?;
@@ -95,6 +100,11 @@ pub struct Encoder {
 
 impl Encoder {
     /// Start a GIF of the given screen size; writes the header.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadInput`] if a side is 0, `max_colors` is outside 2 to 256,
+    /// or a fixed palette is empty or has more than 255 colours.
     pub fn new(width: u16, height: u16, options: EncodeOptions) -> Result<Self> {
         if width == 0 || height == 0 {
             return Err(Error::BadInput(format!("a {width}x{height} image")));
@@ -135,6 +145,10 @@ impl Encoder {
 
     /// Add a frame: `width × height × 4` bytes of RGBA, shown for `delay_cs`
     /// hundredths of a second.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadInput`] if `rgba` is not `width × height × 4` bytes.
     pub fn add_frame(&mut self, rgba: &[u8], delay_cs: u16) -> Result<()> {
         if rgba.len() != self.width * self.height * 4 {
             return Err(Error::BadInput(format!(
@@ -162,6 +176,10 @@ impl Encoder {
     }
 
     /// Write the last frame and the trailer, and return the file.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadInput`] if no frame was added.
     pub fn finish(mut self) -> Result<Vec<u8>> {
         let Some((last, delay)) = self.pending.take() else {
             return Err(Error::BadInput("no frames".into()));
@@ -220,23 +238,22 @@ impl Encoder {
         }
 
         // The palette.
-        let (mapper, transparent, local) = match &self.fixed {
-            Some(m) => (m.clone(), m.palette().len() as u8, false),
-            None => {
-                let mut hist = Histogram::new();
-                for y in 0..rh {
-                    for x in 0..rw {
-                        if draw[y * rw + x] {
-                            let i = ((y0 + y) * w + x0 + x) * 4;
-                            hist.add([target[i], target[i + 1], target[i + 2]]);
-                        }
+        let (mapper, transparent, local) = if let Some(m) = &self.fixed {
+            (m.clone(), m.palette().len() as u8, false)
+        } else {
+            let mut hist = Histogram::new();
+            for y in 0..rh {
+                for x in 0..rw {
+                    if draw[y * rw + x] {
+                        let i = ((y0 + y) * w + x0 + x) * 4;
+                        hist.add([target[i], target[i + 1], target[i + 2]]);
                     }
                 }
-                let max = usize::from(self.options.max_colors) - usize::from(needs_transparent);
-                let palette = if hist.distinct() == 0 { vec![[0, 0, 0]] } else { hist.palette(max) };
-                let t = palette.len() as u8;
-                (Mapper::new(palette), t, true)
             }
+            let max = usize::from(self.options.max_colors) - usize::from(needs_transparent);
+            let palette = if hist.distinct() == 0 { vec![[0, 0, 0]] } else { hist.palette(max) };
+            let t = palette.len() as u8;
+            (Mapper::new(palette), t, true)
         };
         let mut mapper = mapper;
 

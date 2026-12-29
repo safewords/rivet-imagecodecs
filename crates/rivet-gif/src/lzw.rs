@@ -1,4 +1,4 @@
-//! GIF's variable-length-code LZW (GIF89a Appendix F): codes packed least
+//! GIF's variable-length-code LZW (`GIF89a` Appendix F): codes packed least
 //! significant bit first, a Clear code at `2^min`, End of Information at
 //! `2^min + 1`, the code width growing from `min + 1` bits when the next code
 //! to be assigned no longer fits, to at most 12 bits.

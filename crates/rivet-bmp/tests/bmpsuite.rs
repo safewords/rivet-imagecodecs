@@ -1,4 +1,4 @@
-//! Jason Summers' BMP Suite 2.8 (fetched by tools/fetch_corpora.py).
+//! Jason Summers' BMP Suite 2.8 (fetched by `tools/fetch_corpora.py`).
 //!
 //! The suite's own `html/bmpsuite.html` lists, for every file, the
 //! reference rendering(s) it alleges to be correct; that list is read here
@@ -27,12 +27,16 @@ fn rows(html: &str) -> Vec<Row> {
             srcs.push(rest[..end].to_string());
             rest = &rest[end..];
         }
-        let Some(bmp) = srcs.iter().find(|s| s.ends_with(".bmp")) else { continue };
+        let Some(bmp) = srcs.iter().find(|s| has_extension(s, "bmp")) else { continue };
         let bmp = bmp.trim_start_matches("../").to_string();
-        let references = srcs.iter().filter(|s| !s.ends_with(".bmp")).cloned().collect();
+        let references = srcs.iter().filter(|s| !has_extension(s, "bmp")).cloned().collect();
         out.push(Row { bmp, references });
     }
     out
+}
+
+fn has_extension(name: &str, extension: &str) -> bool {
+    Path::new(name).extension().is_some_and(|e| e.eq_ignore_ascii_case(extension))
 }
 
 /// The largest difference in any channel, treating fully transparent
@@ -75,7 +79,7 @@ fn check(dir: &Path, row: &Row) -> Outcome {
     }
     let mut notes = Vec::new();
     for r in &row.references {
-        if !r.ends_with(".png") {
+        if !has_extension(r, "png") {
             notes.push(format!("{r}: not a PNG"));
             continue;
         }

@@ -82,7 +82,7 @@ fn file(width: i32, height: i32, bits: u16, compression: u32, extra: &[u8], pixe
 }
 
 /// A file with an information header of `hsize` bytes (40, 56, 108 or
-/// 124): BI_RGB or BI_BITFIELDS, `masks` (R, G, B, A) in the header's mask
+/// 124): `BI_RGB` or `BI_BITFIELDS`, `masks` (R, G, B, A) in the header's mask
 /// fields when it has them, `extra` between header and pixels.
 fn file_with_header(
     hsize: u32,
@@ -119,7 +119,7 @@ fn file_with_header(
     v
 }
 
-/// 32-bit BI_RGB: a 56-byte, V4 or V5 header's alpha mask is honoured
+/// 32-bit `BI_RGB`: a 56-byte, V4 or V5 header's alpha mask is honoured
 /// (the fourth byte is alpha); with a zero alpha mask, or a 40-byte header
 /// (which has none), the fourth byte is unused and the picture opaque. Two
 /// pixels, BGRA: (10, 20, 30) at alpha 0x80, (40, 50, 60) at alpha 0.
@@ -146,9 +146,9 @@ fn bi_rgb_alpha_comes_from_the_alpha_mask_only() {
     assert_eq!(img.rgba, [255, 255, 255, 255, 255, 255, 255, 0]);
 }
 
-/// BI_BITFIELDS and BI_ALPHABITFIELDS: the alpha mask of a 56-byte, V4 or
+/// `BI_BITFIELDS` and `BI_ALPHABITFIELDS`: the alpha mask of a 56-byte, V4 or
 /// V5 header, or the fourth mask after a 40-byte header with
-/// BI_ALPHABITFIELDS, gives alpha; and the encoder's own 32-bit output (a
+/// `BI_ALPHABITFIELDS`, gives alpha; and the encoder's own 32-bit output (a
 /// V4 header with masks) reads back with its alpha.
 #[test]
 fn bitfield_alpha_masks_are_honoured() {

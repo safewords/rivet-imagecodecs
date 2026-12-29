@@ -1,5 +1,5 @@
 //! TIFF's LZW (TIFF 6.0 §13): 9 to 12-bit codes packed most significant bit
-//! first, Clear = 256, EndOfInformation = 257, and the code width growing
+//! first, Clear = 256, `EndOfInformation` = 257, and the code width growing
 //! one code *early* — the writer switches width as the table reaches 511,
 //! 1023 and 2047 entries rather than 512, 1024 and 2048.
 //!
@@ -129,6 +129,9 @@ pub(crate) fn decode(data: &[u8], out: &mut [u8]) -> Result<usize, LzwError> {
 /// Encode as (new-style) TIFF LZW: Clear first, End of Information last,
 /// Clear again whenever the table reaches 4094 entries.
 pub(crate) fn encode(data: &[u8]) -> Vec<u8> {
+    /// Slots in the map of codes.
+    const SIZE: usize = 1 << 13;
+
     let mut out = Vec::with_capacity(data.len() / 2 + 16);
     let mut acc: u64 = 0;
     let mut n = 0u32;
@@ -142,7 +145,6 @@ pub(crate) fn encode(data: &[u8]) -> Vec<u8> {
         acc &= (1u64 << n) - 1;
     };
     // Children of each code: an open-addressed (prefix, byte) -> code map.
-    const SIZE: usize = 1 << 13;
     let mut keys = vec![u32::MAX; SIZE];
     let mut vals = vec![0u16; SIZE];
     let slot = |k: u32| (k.wrapping_mul(0x9E37_79B1) >> 19) as usize & (SIZE - 1);

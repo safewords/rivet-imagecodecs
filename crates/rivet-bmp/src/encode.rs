@@ -33,11 +33,23 @@ impl Default for EncodeOptions {
 }
 
 /// Encode `width × height × 4` bytes of RGBA.
+///
+/// # Errors
+///
+/// [`Error::BadInput`] if a side is 0 or above 2^31 - 1, `rgba` is not `width
+/// × height × 4` bytes, or [`Format::Indexed8`] is asked for more than 256
+/// colours.
 pub fn encode(width: u32, height: u32, rgba: &[u8], format: Format) -> Result<Vec<u8>> {
     encode_with_options(width, height, rgba, format, EncodeOptions::default())
 }
 
 /// [`encode`] with options.
+///
+/// # Errors
+///
+/// [`Error::BadInput`] if a side is 0 or above 2^31 - 1, `rgba` is not `width
+/// × height × 4` bytes, or [`Format::Indexed8`] is asked for more than 256
+/// colours.
 pub fn encode_with_options(
     width: u32,
     height: u32,
@@ -82,26 +94,31 @@ pub fn encode_with_options(
             let mut indices = Vec::with_capacity(n);
             for p in rgba.as_chunks::<4>().0 {
                 let c = [p[0], p[1], p[2]];
-                let i = match map.get(&c) {
-                    Some(&i) => i,
-                    None => {
-                        if palette.len() == 256 {
-                            return Err(Error::BadInput("more than 256 colours for an 8-bit palette".into()));
-                        }
-                        palette.push(c);
-                        map.insert(c, (palette.len() - 1) as u8);
-                        (palette.len() - 1) as u8
+                let i = if let Some(&i) = map.get(&c) {
+                    i
+                } else {
+                    if palette.len() == 256 {
+                        return Err(Error::BadInput("more than 256 colours for an 8-bit palette".into()));
                     }
+                    palette.push(c);
+                    map.insert(c, (palette.len() - 1) as u8);
+                    (palette.len() - 1) as u8
                 };
                 indices.push(i);
             }
-            write_indexed(width, height, &palette, &indices, 8, options)
+            Ok(write_indexed(width, height, &palette, &indices, 8, options))
         }
     }
 }
 
 /// Encode a palette image: `indices` (one byte each, below
 /// `palette.len()`) at 1, 4 or 8 bits per pixel.
+///
+/// # Errors
+///
+/// [`Error::BadInput`] if a side is 0 or above 2^31 - 1, `bits` is not 1, 4
+/// or 8, the palette is empty or too long for `bits`, there is not one index
+/// per pixel, or an index is outside the palette.
 pub fn encode_indexed(
     width: u32,
     height: u32,
@@ -123,7 +140,7 @@ pub fn encode_indexed(
     if let Some(&i) = indices.iter().find(|&&i| usize::from(i) >= palette.len()) {
         return Err(Error::BadInput(format!("index {i} outside a {}-colour palette", palette.len())));
     }
-    write_indexed(width, height, palette, indices, bits, options)
+    Ok(write_indexed(width, height, palette, indices, bits, options))
 }
 
 fn write_indexed(
@@ -133,7 +150,7 @@ fn write_indexed(
     indices: &[u8],
     bits: u16,
     options: EncodeOptions,
-) -> Result<Vec<u8>> {
+) -> Vec<u8> {
     let w = width as usize;
     let stride = (w * usize::from(bits)).div_ceil(32) * 4;
     let mut out = headers(width, height, bits, 0, palette, stride * height as usize, options, None);
@@ -147,7 +164,7 @@ fn write_indexed(
         }
         out.extend_from_slice(&row);
     }
-    Ok(out)
+    out
 }
 
 fn check(width: u32, height: u32) -> Result<()> {

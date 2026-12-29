@@ -1,6 +1,6 @@
 //! Bilevel fax coding: ITU-T T.4 (Group 3: Modified Huffman one-dimensional
 //! coding and Modified READ two-dimensional coding) and T.6 (Group 4), as
-//! TIFF 6.0 §§10–11 and the T4Options / T6Options fields use them.
+//! TIFF 6.0 §§10–11 and the `T4Options` / `T6Options` fields use them.
 //!
 //! Output rows are packed one bit per pixel, most significant bit first,
 //! with 1 for black.
@@ -24,7 +24,7 @@ pub(crate) enum Scheme {
     /// Compression 2: one-dimensional Modified Huffman, no EOLs, every row
     /// starting on a byte boundary.
     Mh,
-    /// Compression 3 (T.4): EOL before each row; `two_d` from T4Options
+    /// Compression 3 (T.4): EOL before each row; `two_d` from `T4Options`
     /// bit 0 (a tag bit after each EOL then picks 1D or 2D).
     G3 { two_d: bool },
     /// Compression 4 (T.6): two-dimensional only, no EOLs.
@@ -283,12 +283,11 @@ impl<'a> Bits<'a> {
 
     fn fill(&mut self) {
         while self.n <= 56 {
-            let b = match self.data.get(self.pos) {
-                Some(&b) => b,
-                None => {
-                    self.over += 8;
-                    0
-                }
+            let b = if let Some(&b) = self.data.get(self.pos) {
+                b
+            } else {
+                self.over += 8;
+                0
             };
             self.pos += 1;
             self.acc |= u64::from(b) << (56 - self.n);

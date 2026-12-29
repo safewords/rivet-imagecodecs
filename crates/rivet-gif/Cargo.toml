@@ -20,3 +20,6 @@ name = "gif"
 
 [dev-dependencies]
 testkit = { path = "../testkit" }
+
+[lints]
+workspace = true

@@ -113,6 +113,11 @@ struct Layout {
 }
 
 /// Read the headers.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] or [`Error::Invalid`] for headers that are cut short
+/// or malformed.
 pub fn read_info(data: &[u8]) -> Result<Info> {
     Ok(parse(data)?.info)
 }
@@ -275,11 +280,21 @@ fn parse(data: &[u8]) -> Result<Layout> {
 }
 
 /// Decode with the default [`Limits`].
+///
+/// # Errors
+///
+/// As [`decode_with_limits`].
 pub fn decode(data: &[u8]) -> Result<Image> {
     decode_with_limits(data, Limits::default())
 }
 
 /// Decode within `limits`.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] or [`Error::Invalid`] for a file that is cut short or
+/// malformed, [`Error::Unsupported`] for a kind of BMP this crate does not
+/// read, [`Error::LimitExceeded`] for an image over `limits`.
 pub fn decode_with_limits(data: &[u8], limits: Limits) -> Result<Image> {
     let Layout { info, palette, pixels_at, icc } = parse(data)?;
     let (w, h) = (info.width as usize, info.height as usize);

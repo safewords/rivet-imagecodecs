@@ -1,4 +1,4 @@
-//! Robert Ancell's GIF test suite (fetched by tools/fetch_corpora.py): every
+//! Robert Ancell's GIF test suite (fetched by `tools/fetch_corpora.py`): every
 //! test's expected frames, delays, loop count, comment and colour profile.
 //!
 //! The suite counts "frames" as a viewer shows them: an image whose delay is
