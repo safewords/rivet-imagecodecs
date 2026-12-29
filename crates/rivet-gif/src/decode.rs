@@ -1,10 +1,10 @@
-//! Reading a GIF: the block structure of GIF89a §§17–26 and the compositing
+//! Reading a GIF: the block structure of `GIF89a` §§17–26 and the compositing
 //! a viewer does with it.
 
 use crate::lzw::{self, LzwError};
 use crate::{Error, Limits, Result};
 
-/// What a frame's area becomes once it has been shown (GIF89a §23,
+/// What a frame's area becomes once it has been shown (`GIF89a` §23,
 /// "Disposal Method").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Disposal {
@@ -63,6 +63,7 @@ pub struct Info {
 impl Info {
     /// The background colour, when there is a global table and the index is
     /// inside it.
+    #[must_use]
     pub fn background(&self) -> Option<[u8; 3]> {
         self.global_palette.as_ref()?.get(usize::from(self.background_index)).copied()
     }
@@ -110,16 +111,32 @@ pub struct Animation {
 }
 
 /// Read the header only: dimensions, version, global table.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] or [`Error::Invalid`] for a header that is cut short
+/// or malformed, [`Error::Unsupported`] for a version other than 87a and 89a,
+/// [`Error::LimitExceeded`] for a logical screen over the limits.
 pub fn read_info(data: &[u8]) -> Result<Info> {
     Ok(Decoder::new(data)?.info)
 }
 
 /// Decode every frame with the default [`Limits`].
+///
+/// # Errors
+///
+/// As [`decode_with_limits`].
 pub fn decode(data: &[u8]) -> Result<Animation> {
     decode_with_limits(data, Limits::default())
 }
 
 /// Decode every frame within `limits`.
+///
+/// # Errors
+///
+/// As [`Decoder::with_limits`] and [`Decoder::next_frame`], and
+/// [`Error::LimitExceeded`] if the frames together need more than
+/// [`Limits::max_total_bytes`].
 pub fn decode_with_limits(data: &[u8], limits: Limits) -> Result<Animation> {
     let mut d = Decoder::with_limits(data, limits)?;
     let mut frames = Vec::new();
@@ -232,11 +249,25 @@ pub struct Decoder<'a> {
 
 impl<'a> Decoder<'a> {
     /// Start decoding with the default [`Limits`]. Reads the header.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Truncated`] or [`Error::Invalid`] for a header that is cut
+    /// short or malformed, [`Error::Unsupported`] for a version other than
+    /// 87a and 89a, [`Error::LimitExceeded`] for a logical screen over the
+    /// limits.
     pub fn new(data: &'a [u8]) -> Result<Self> {
         Self::with_limits(data, Limits::default())
     }
 
     /// Start decoding within `limits`. Reads the header.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Truncated`] or [`Error::Invalid`] for a header that is cut
+    /// short or malformed, [`Error::Unsupported`] for a version other than
+    /// 87a and 89a, [`Error::LimitExceeded`] for a logical screen over the
+    /// limits.
     pub fn with_limits(data: &'a [u8], limits: Limits) -> Result<Self> {
         let mut cur = Cursor { data, pos: 0 };
         let sig = cur.bytes(6).map_err(|_| Error::Invalid("not a GIF (too short)".into()))?;
@@ -274,22 +305,26 @@ impl<'a> Decoder<'a> {
     }
 
     /// The header.
+    #[must_use]
     pub fn info(&self) -> &Info {
         &self.info
     }
 
     /// The loop count, as far as the file has been read (it is normally
     /// before the first image). See [`Animation::loop_count`].
+    #[must_use]
     pub fn loop_count(&self) -> Option<u16> {
         self.loop_count
     }
 
     /// Comment extensions read so far.
+    #[must_use]
     pub fn comments(&self) -> &[Vec<u8>] {
         &self.comments
     }
 
     /// An ICC profile, once its extension has been read.
+    #[must_use]
     pub fn icc_profile(&self) -> Option<&[u8]> {
         self.icc_profile.as_deref()
     }
@@ -299,6 +334,13 @@ impl<'a> Decoder<'a> {
     /// A file that ends without its trailer, or with bytes that are not a
     /// block, ends the animation after the frames already read (as viewers
     /// do); before any frame it is an error.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for an image that cannot be decoded,
+    /// [`Error::LimitExceeded`] for one over the limits, and, before any
+    /// frame, [`Error::Truncated`] or [`Error::Invalid`] for a file that ends
+    /// or breaks off.
     pub fn next_frame(&mut self) -> Result<Option<Frame>> {
         if self.done {
             return Ok(None);
@@ -416,12 +458,11 @@ impl<'a> Decoder<'a> {
         let mut cut = false;
         let mut table_cut = false;
         let local = if flags & 0x80 != 0 {
-            match self.cur.palette(2 << (flags & 7)) {
-                Ok(p) => Some(p),
-                Err(_) => {
-                    (cut, table_cut) = (true, true);
-                    None
-                }
+            if let Ok(p) = self.cur.palette(2 << (flags & 7)) {
+                Some(p)
+            } else {
+                (cut, table_cut) = (true, true);
+                None
             }
         } else {
             None
@@ -533,7 +574,7 @@ fn check_pixels(pixels: u64, limits: &Limits) -> Result<()> {
 }
 
 /// The screen row of the `n`th stored row of an interlaced image `h` rows
-/// tall (GIF89a Appendix E: every 8th row from 0, every 8th from 4, every
+/// tall (`GIF89a` Appendix E: every 8th row from 0, every 8th from 4, every
 /// 4th from 2, every 2nd from 1).
 fn interlaced_row(n: usize, h: usize) -> usize {
     let pass1 = h.div_ceil(8);

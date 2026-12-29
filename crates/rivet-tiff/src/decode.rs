@@ -28,6 +28,11 @@ pub struct Tiff<'a> {
 
 impl<'a> Tiff<'a> {
     /// Read the header and every directory, with the default [`Limits`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Truncated`] or [`Error::Invalid`] if the header or the first
+    /// directory is cut short or malformed.
     pub fn new(data: &'a [u8]) -> Result<Self> {
         Self::with_limits(data, Limits::default())
     }
@@ -36,6 +41,11 @@ impl<'a> Tiff<'a> {
     ///
     /// A directory chain that loops, or points outside the file after the
     /// first page, ends there.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Truncated`] or [`Error::Invalid`] if the header or the first
+    /// directory is cut short or malformed.
     pub fn with_limits(data: &'a [u8], limits: Limits) -> Result<Self> {
         let (format, mut offset) = ifd::header(data)?;
         let mut ifds = Vec::new();
@@ -59,28 +69,43 @@ impl<'a> Tiff<'a> {
         Ok(Self { data, format, ifds, limits })
     }
 
-    /// Whether the file is BigTIFF.
+    /// Whether the file is `BigTIFF`.
+    #[must_use]
     pub fn is_big_tiff(&self) -> bool {
         self.format.big_tiff
     }
 
     /// Whether the file is big-endian (`MM`).
+    #[must_use]
     pub fn is_big_endian(&self) -> bool {
         self.format.big_endian
     }
 
     /// How many pages (directories in the main chain) the file has.
+    #[must_use]
     pub fn page_count(&self) -> usize {
         self.ifds.len()
     }
 
     /// What page `index`'s fields say.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if there is no page `index`, or its width or height
+    /// is missing or too large.
     pub fn info(&self, index: usize) -> Result<PageInfo> {
         let ifd = self.ifds.get(index).ok_or_else(|| Error::Invalid(format!("no page {index}")))?;
         page_info(self.data, self.format, ifd)
     }
 
     /// Decode page `index`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Truncated`] or [`Error::Invalid`] for a page that is cut
+    /// short or malformed, or that the file does not have,
+    /// [`Error::Unsupported`] for a kind of TIFF this crate does not read,
+    /// [`Error::LimitExceeded`] for a page over the limits.
     pub fn decode(&self, index: usize) -> Result<Image> {
         let ifd = self.ifds.get(index).ok_or_else(|| Error::Invalid(format!("no page {index}")))?;
         let info = page_info(self.data, self.format, ifd)?;
@@ -89,21 +114,38 @@ impl<'a> Tiff<'a> {
 }
 
 /// What the first page's fields say.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] or [`Error::Invalid`] if the header or the first
+/// directory is cut short or malformed.
 pub fn read_info(data: &[u8]) -> Result<PageInfo> {
     Tiff::new(data)?.info(0)
 }
 
 /// Decode the first page with the default [`Limits`].
+///
+/// # Errors
+///
+/// As [`decode_with_limits`].
 pub fn decode(data: &[u8]) -> Result<Image> {
     decode_with_limits(data, Limits::default())
 }
 
 /// Decode the first page within `limits`.
+///
+/// # Errors
+///
+/// As [`Tiff::with_limits`] and [`Tiff::decode`].
 pub fn decode_with_limits(data: &[u8], limits: Limits) -> Result<Image> {
     Tiff::with_limits(data, limits)?.decode(0)
 }
 
 /// Decode every page with the default [`Limits`].
+///
+/// # Errors
+///
+/// As [`Tiff::new`] and [`Tiff::decode`]; one page that fails fails them all.
 pub fn decode_pages(data: &[u8]) -> Result<Vec<Image>> {
     let t = Tiff::new(data)?;
     (0..t.page_count()).map(|i| t.decode(i)).collect()
@@ -332,45 +374,42 @@ impl Page<'_> {
     /// Strip or tile layout.
     fn chunks(&self, w: usize, h: usize, planes: usize) -> Result<Vec<Chunk>> {
         let mut out = Vec::new();
-        match self.info.tile {
-            Some((tw, th)) => {
-                let (tw, th) = (tw as usize, th as usize);
-                if tw == 0 || th == 0 {
-                    return Err(Error::Invalid(format!("tiles of {tw}x{th}")));
-                }
-                if (tw as u64) * (th as u64) > self.limits.max_pixels {
-                    return Err(Error::LimitExceeded(format!("{tw}x{th} tiles")));
-                }
-                let (across, down) = (w.div_ceil(tw), h.div_ceil(th));
-                for p in 0..planes {
-                    for ty in 0..down {
-                        for tx in 0..across {
-                            out.push(Chunk {
-                                index: (p * down + ty) * across + tx,
-                                plane: p,
-                                x0: tx * tw,
-                                y0: ty * th,
-                                width: tw,
-                                rows: th,
-                            });
-                        }
+        if let Some((tw, th)) = self.info.tile {
+            let (tw, th) = (tw as usize, th as usize);
+            if tw == 0 || th == 0 {
+                return Err(Error::Invalid(format!("tiles of {tw}x{th}")));
+            }
+            if (tw as u64) * (th as u64) > self.limits.max_pixels {
+                return Err(Error::LimitExceeded(format!("{tw}x{th} tiles")));
+            }
+            let (across, down) = (w.div_ceil(tw), h.div_ceil(th));
+            for p in 0..planes {
+                for ty in 0..down {
+                    for tx in 0..across {
+                        out.push(Chunk {
+                            index: (p * down + ty) * across + tx,
+                            plane: p,
+                            x0: tx * tw,
+                            y0: ty * th,
+                            width: tw,
+                            rows: th,
+                        });
                     }
                 }
             }
-            None => {
-                let rps = self.info.rows_per_strip as usize;
-                let n = h.div_ceil(rps);
-                for p in 0..planes {
-                    for s in 0..n {
-                        out.push(Chunk {
-                            index: p * n + s,
-                            plane: p,
-                            x0: 0,
-                            y0: s * rps,
-                            width: w,
-                            rows: rps.min(h - s * rps),
-                        });
-                    }
+        } else {
+            let rps = self.info.rows_per_strip as usize;
+            let n = h.div_ceil(rps);
+            for p in 0..planes {
+                for s in 0..n {
+                    out.push(Chunk {
+                        index: p * n + s,
+                        plane: p,
+                        x0: 0,
+                        y0: s * rps,
+                        width: w,
+                        rows: rps.min(h - s * rps),
+                    });
                 }
             }
         }
@@ -519,39 +558,36 @@ impl Page<'_> {
         let be = self.f.big_endian;
         for r in 0..rows {
             let row = &mut buf[r * row_len..(r + 1) * row_len];
-            match bytes {
-                1 => {
-                    for i in sp..row.len() {
-                        row[i] = row[i].wrapping_add(row[i - sp]);
-                    }
+            if bytes == 1 {
+                for i in sp..row.len() {
+                    row[i] = row[i].wrapping_add(row[i - sp]);
                 }
-                _ => {
-                    let get = |row: &[u8], i: usize| -> u64 {
-                        let b = &row[i * bytes..(i + 1) * bytes];
-                        let mut v = 0u64;
-                        for k in 0..bytes {
-                            let byte = if be { b[k] } else { b[bytes - 1 - k] };
-                            v = (v << 8) | u64::from(byte);
-                        }
-                        v
-                    };
-                    let put = |row: &mut [u8], i: usize, v: u64| {
-                        let b = &mut row[i * bytes..(i + 1) * bytes];
-                        for k in 0..bytes {
-                            let shift = 8 * (bytes - 1 - k);
-                            let byte = (v >> shift) as u8;
-                            if be {
-                                b[k] = byte;
-                            } else {
-                                b[bytes - 1 - k] = byte;
-                            }
-                        }
-                    };
-                    let mask = if bytes == 8 { u64::MAX } else { (1u64 << (8 * bytes)) - 1 };
-                    for i in sp..width * sp {
-                        let v = get(row, i).wrapping_add(get(row, i - sp)) & mask;
-                        put(row, i, v);
+            } else {
+                let get = |row: &[u8], i: usize| -> u64 {
+                    let b = &row[i * bytes..(i + 1) * bytes];
+                    let mut v = 0u64;
+                    for k in 0..bytes {
+                        let byte = if be { b[k] } else { b[bytes - 1 - k] };
+                        v = (v << 8) | u64::from(byte);
                     }
+                    v
+                };
+                let put = |row: &mut [u8], i: usize, v: u64| {
+                    let b = &mut row[i * bytes..(i + 1) * bytes];
+                    for k in 0..bytes {
+                        let shift = 8 * (bytes - 1 - k);
+                        let byte = (v >> shift) as u8;
+                        if be {
+                            b[k] = byte;
+                        } else {
+                            b[bytes - 1 - k] = byte;
+                        }
+                    }
+                };
+                let mask = if bytes == 8 { u64::MAX } else { (1u64 << (8 * bytes)) - 1 };
+                for i in sp..width * sp {
+                    let v = get(row, i).wrapping_add(get(row, i - sp)) & mask;
+                    put(row, i, v);
                 }
             }
         }
@@ -786,8 +822,8 @@ impl Page<'_> {
         })
     }
 
-    /// YCbCr to RGB (TIFF 6.0 §21): ReferenceBlackWhite scales the codes,
-    /// YCbCrCoefficients give the luma weights.
+    /// YCbCr to RGB (TIFF 6.0 §21): `ReferenceBlackWhite` scales the codes,
+    /// `YCbCrCoefficients` give the luma weights.
     fn ycbcr_to_rgb(&self, samples: Samples, from: &[usize]) -> Result<Samples> {
         let Samples::U8(mut v) = samples else {
             return Err(Error::Unsupported("YCbCr other than 8-bit".into()));

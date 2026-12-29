@@ -1,7 +1,7 @@
-//! A GIF decoder and encoder, written from the GIF89a specification
-//! (CompuServe, 1990; the W3C-hosted text).
+//! A GIF decoder and encoder, written from the `GIF89a` specification
+//! (`CompuServe`, 1990; the W3C-hosted text).
 //!
-//! **Decoding** reads GIF87a and GIF89a: LZW image data, global and local
+//! **Decoding** reads `GIF87a` and `GIF89a`: LZW image data, global and local
 //! colour tables, interlaced images, transparency, the four disposal methods,
 //! and the NETSCAPE2.0 / ANIMEXTS1.0 loop extension. Every image is
 //! composited onto the logical screen and handed back as a full-canvas RGBA
@@ -95,6 +95,7 @@ impl Default for Limits {
 
 impl Limits {
     /// No limits beyond what the format itself allows (65 535 × 65 535).
+    #[must_use]
     pub fn none() -> Self {
         Self { max_pixels: u64::MAX, max_frames: usize::MAX, max_total_bytes: u64::MAX }
     }

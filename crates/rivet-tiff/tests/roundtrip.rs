@@ -29,7 +29,9 @@ fn samples(rng: &mut Rng, format: PixelFormat, w: usize, h: usize) -> Samples {
         PixelFormat::Gray32F | PixelFormat::Rgb32F | PixelFormat::Rgba32F => {
             Samples::F32((0..n).map(|i| base(i) as f32 / 97.0 + f32::from(rng.byte()) / 1e4 - 0.5).collect())
         }
-        _ => Samples::U16((0..n).map(|i| (base(i) as u16).wrapping_mul(311).wrapping_add(rng.byte() as u16)).collect()),
+        _ => Samples::U16(
+            (0..n).map(|i| (base(i) as u16).wrapping_mul(311).wrapping_add(u16::from(rng.byte()))).collect(),
+        ),
     }
 }
 
@@ -102,7 +104,8 @@ fn multi_page_files_keep_every_page() {
 #[test]
 fn predictors_and_compression_shrink_smooth_images() {
     let (w, h) = (256usize, 256usize);
-    let rgb: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, ((i % w + i / w) / 2) as u8]).collect();
+    let rgb: Vec<u8> =
+        (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, usize::midpoint(i % w, i / w) as u8]).collect();
     let size = |compression, predictor| {
         let o = EncodeOptions { compression, predictor, ..Default::default() };
         tiff::encode(w as u32, h as u32, PixelFormat::Rgb8, SampleData::U8(&rgb), &o).unwrap().len()

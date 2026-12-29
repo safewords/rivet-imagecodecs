@@ -1,9 +1,9 @@
 //! A TIFF decoder and encoder, written from TIFF Revision 6.0 (Adobe, 1992),
 //! the Adobe TIFF Technical Notes (Deflate, the floating-point predictor),
-//! the BigTIFF extension and ITU-T T.4 / T.6 for fax coding.
+//! the `BigTIFF` extension and ITU-T T.4 / T.6 for fax coding.
 //!
-//! **Decoding** reads classic and BigTIFF files in either byte order;
-//! strips and tiles; no compression, PackBits, LZW (including the
+//! **Decoding** reads classic and `BigTIFF` files in either byte order;
+//! strips and tiles; no compression, `PackBits`, LZW (including the
 //! pre-6.0 "old-style" bit order), Deflate (both codes, 8 and 32946),
 //! CCITT modified Huffman, Group 3 (1D and 2D) and Group 4; horizontal and
 //! floating-point predictors; 1 to 32-bit integer samples (unsigned or
@@ -17,9 +17,9 @@
 //! and an ICC profile are reported, not applied.
 //!
 //! **Encoding** writes grey, grey + alpha, RGB and RGBA at 8 or 16 bits and
-//! 32-bit float, uncompressed, PackBits, LZW or Deflate, with the
+//! 32-bit float, uncompressed, `PackBits`, LZW or Deflate, with the
 //! horizontal (or floating-point) predictor, one page or many, classic or
-//! BigTIFF, either byte order.
+//! `BigTIFF`, either byte order.
 //!
 //! DEFLATE itself comes from rivet's PNG crate (`rivet-png`), written the
 //! same clean-room way.
@@ -53,7 +53,7 @@ pub enum Error {
     /// Not a TIFF, or one that breaks the format.
     Invalid(String),
     /// Valid, but uses something this crate does not implement (JPEG
-    /// compression, CIE L*a*b*, LogLuv, …).
+    /// compression, CIE L*a*b*, `LogLuv`, …).
     Unsupported(String),
     /// Larger than the [`Limits`] allow.
     LimitExceeded(String),
@@ -96,7 +96,7 @@ impl Default for Limits {
     }
 }
 
-/// How pixel values are to be read (PhotometricInterpretation, 262).
+/// How pixel values are to be read (`PhotometricInterpretation`, 262).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(missing_docs)]
 pub enum Photometric {
@@ -105,7 +105,7 @@ pub enum Photometric {
     Rgb,
     Palette,
     TransparencyMask,
-    /// Usually CMYK (InkSet 1).
+    /// Usually CMYK (`InkSet` 1).
     Separated,
     YCbCr,
     CieLab,
@@ -193,7 +193,7 @@ impl Compression {
     }
 }
 
-/// PlanarConfiguration (284).
+/// `PlanarConfiguration` (284).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Planar {
     /// 1: the samples of a pixel are together.
@@ -202,7 +202,7 @@ pub enum Planar {
     Separate,
 }
 
-/// SampleFormat (339).
+/// `SampleFormat` (339).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SampleFormat {
     /// 1: unsigned integers.
@@ -222,37 +222,37 @@ pub struct PageInfo {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// BitsPerSample, one value per sample (or one for all).
+    /// `BitsPerSample`, one value per sample (or one for all).
     pub bits_per_sample: Vec<u16>,
-    /// SamplesPerPixel.
+    /// `SamplesPerPixel`.
     pub samples_per_pixel: u16,
-    /// SampleFormat.
+    /// `SampleFormat`.
     pub sample_format: SampleFormat,
-    /// PhotometricInterpretation (inferred when missing).
+    /// `PhotometricInterpretation` (inferred when missing).
     pub photometric: Photometric,
     /// Compression.
     pub compression: Compression,
-    /// PlanarConfiguration.
+    /// `PlanarConfiguration`.
     pub planar: Planar,
     /// Tile width and length, for a tiled page.
     pub tile: Option<(u32, u32)>,
-    /// RowsPerStrip, clipped to the height (for a stripped page).
+    /// `RowsPerStrip`, clipped to the height (for a stripped page).
     pub rows_per_strip: u32,
     /// Predictor: 1 none, 2 horizontal, 3 floating point.
     pub predictor: u16,
     /// Orientation, 1 ..= 8 (1, the default, is rows top to bottom, columns
     /// left to right). Not applied by the decoder.
     pub orientation: u16,
-    /// ExtraSamples: 0 unspecified, 1 associated alpha, 2 unassociated.
+    /// `ExtraSamples`: 0 unspecified, 1 associated alpha, 2 unassociated.
     pub extra_samples: Vec<u16>,
     /// An ICC profile (tag 34675).
     pub icc_profile: Option<Vec<u8>>,
     /// X and Y resolution and their unit (1 none, 2 inch, 3 centimetre).
     pub resolution: Option<(f64, f64, u16)>,
-    /// NewSubfileType bits (1: reduced-resolution, 2: page of many, 4:
+    /// `NewSubfileType` bits (1: reduced-resolution, 2: page of many, 4:
     /// mask).
     pub subfile_type: u32,
-    /// PageNumber: this page and the total (0 when unknown).
+    /// `PageNumber`: this page and the total (0 when unknown).
     pub page_number: Option<(u16, u16)>,
 }
 
@@ -275,6 +275,7 @@ pub enum ColorType {
 
 impl ColorType {
     /// Samples per pixel.
+    #[must_use]
     pub fn channels(self) -> usize {
         match self {
             Self::Gray => 1,
@@ -320,6 +321,7 @@ pub struct Image {
 impl Image {
     /// [`to_rgba8`](Self::to_rgba8) turned upright by the page's
     /// Orientation: width, height and pixels.
+    #[must_use]
     pub fn to_rgba8_upright(&self) -> (u32, u32, Vec<u8>) {
         orient_rgba8(self.width, self.height, &self.to_rgba8(), self.info.orientation)
     }
@@ -327,6 +329,7 @@ impl Image {
     /// The page as 8-bit RGBA: 16-bit samples rounded, floats clamped to
     /// 0.0 ..= 1.0, CMYK converted naively (`R = (1 - C)(1 - K)`),
     /// associated alpha divided out.
+    #[must_use]
     pub fn to_rgba8(&self) -> Vec<u8> {
         let ch = self.color.channels();
         let n = self.width as usize * self.height as usize;
@@ -374,6 +377,7 @@ impl Image {
 /// The Orientation values name where the stored first row and first column
 /// belong: 1 top/left, 2 top/right, 3 bottom/right, 4 bottom/left, 5
 /// left/top, 6 right/top, 7 right/bottom, 8 left/bottom.
+#[must_use]
 pub fn orient_rgba8(width: u32, height: u32, rgba: &[u8], orientation: u16) -> (u32, u32, Vec<u8>) {
     let (w, h) = (width as usize, height as usize);
     let swap = matches!(orientation, 5..=8);

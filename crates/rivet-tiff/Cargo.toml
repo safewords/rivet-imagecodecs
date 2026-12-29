@@ -22,3 +22,6 @@ rpng = { package = "rivet-png", git = "https://github.com/safewords/rivet-png", 
 
 [dev-dependencies]
 testkit = { path = "../testkit" }
+
+[lints]
+workspace = true

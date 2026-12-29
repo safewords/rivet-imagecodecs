@@ -22,6 +22,7 @@ pub enum PixelFormat {
 
 impl PixelFormat {
     /// Samples per pixel.
+    #[must_use]
     pub fn channels(self) -> usize {
         match self {
             Self::Gray8 | Self::Gray16 | Self::Gray32F => 1,
@@ -74,8 +75,8 @@ pub struct EncodeOptions {
     pub deflate_level: u8,
     /// The uncompressed size a strip aims at; strips hold whole rows.
     pub strip_bytes: usize,
-    /// Write BigTIFF (64-bit offsets). Files over 4 GiB are written as
-    /// BigTIFF whatever this says.
+    /// Write `BigTIFF` (64-bit offsets). Files over 4 GiB are written as
+    /// `BigTIFF` whatever this says.
     pub big_tiff: bool,
     /// Write big-endian (`MM`) instead of little-endian (`II`).
     pub big_endian: bool,
@@ -96,6 +97,10 @@ impl Default for EncodeOptions {
 }
 
 /// Encode one page.
+///
+/// # Errors
+///
+/// [`Error::BadInput`] as [`Encoder::new`] and [`Encoder::add_page`].
 pub fn encode(
     width: u32,
     height: u32,
@@ -136,6 +141,11 @@ pub struct Encoder {
 
 impl Encoder {
     /// An encoder with no pages yet.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadInput`] for a compression this crate does not write, or a
+    /// Deflate level above 9.
     pub fn new(options: EncodeOptions) -> Result<Self> {
         if !matches!(
             options.compression,
@@ -150,6 +160,11 @@ impl Encoder {
     }
 
     /// Compress and keep a page.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadInput`] if a side is 0, the page is too large to address,
+    /// or `data` does not match `format` and the size.
     pub fn add_page(&mut self, width: u32, height: u32, format: PixelFormat, data: SampleData) -> Result<()> {
         if width == 0 || height == 0 {
             return Err(Error::BadInput(format!("a {width}x{height} page")));
@@ -205,6 +220,10 @@ impl Encoder {
     }
 
     /// Write the file.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadInput`] if no page was added.
     pub fn finish(self) -> Result<Vec<u8>> {
         if self.pages.is_empty() {
             return Err(Error::BadInput("no pages".into()));
@@ -391,7 +410,7 @@ impl Writer {
                     2 => b.extend_from_slice(&if w.be { (v as u16).to_be_bytes() } else { (v as u16).to_le_bytes() }),
                     4 => b.extend_from_slice(&if w.be { (v as u32).to_be_bytes() } else { (v as u32).to_le_bytes() }),
                     _ if t == ty::RATIONAL => {
-                        b.extend_from_slice(&if w.be { (v as u32).to_be_bytes() } else { (v as u32).to_le_bytes() })
+                        b.extend_from_slice(&if w.be { (v as u32).to_be_bytes() } else { (v as u32).to_le_bytes() });
                     }
                     _ => b.extend_from_slice(&if w.be { v.to_be_bytes() } else { v.to_le_bytes() }),
                 }

@@ -181,7 +181,7 @@ fn a_fixed_palette_is_used_for_every_frame() {
         })
         .collect();
     for f in &frames {
-        for px in f.as_chunks::<4>().0.iter() {
+        for px in f.as_chunks::<4>().0 {
             hist.add([px[0], px[1], px[2]]);
         }
     }
@@ -200,7 +200,7 @@ fn a_fixed_palette_is_used_for_every_frame() {
     assert_eq!(anim.info.global_palette.as_ref().unwrap()[..palette.len()], palette[..]);
     for (got, want) in anim.frames.iter().zip(&frames) {
         assert!(psnr(want, &got.rgba) > 26.0);
-        for px in got.rgba.as_chunks::<4>().0.iter() {
+        for px in got.rgba.as_chunks::<4>().0 {
             assert!(palette.contains(&[px[0], px[1], px[2]]));
         }
     }

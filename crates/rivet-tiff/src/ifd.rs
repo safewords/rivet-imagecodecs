@@ -1,5 +1,5 @@
 //! The file structure: header, Image File Directories and field values
-//! (TIFF 6.0 §2), and the BigTIFF variant (64-bit offsets, version 43).
+//! (TIFF 6.0 §2), and the `BigTIFF` variant (64-bit offsets, version 43).
 
 use std::collections::BTreeMap;
 
@@ -42,7 +42,7 @@ pub(crate) mod tag {
     pub const ICC_PROFILE: u16 = 34675;
 }
 
-/// Field types (TIFF 6.0 §2 and BigTIFF).
+/// Field types (TIFF 6.0 §2 and `BigTIFF`).
 pub(crate) mod ty {
     pub const BYTE: u16 = 1;
     pub const ASCII: u16 = 2;
@@ -80,17 +80,17 @@ pub(crate) struct Format {
 }
 
 impl Format {
-    pub(crate) fn u16(&self, b: &[u8]) -> u16 {
+    pub(crate) fn u16(self, b: &[u8]) -> u16 {
         let a = [b[0], b[1]];
         if self.big_endian { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) }
     }
 
-    pub(crate) fn u32(&self, b: &[u8]) -> u32 {
+    pub(crate) fn u32(self, b: &[u8]) -> u32 {
         let a = [b[0], b[1], b[2], b[3]];
         if self.big_endian { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) }
     }
 
-    pub(crate) fn u64(&self, b: &[u8]) -> u64 {
+    pub(crate) fn u64(self, b: &[u8]) -> u64 {
         let a = [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]];
         if self.big_endian { u64::from_be_bytes(a) } else { u64::from_le_bytes(a) }
     }

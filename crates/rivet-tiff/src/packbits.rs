@@ -1,4 +1,4 @@
-//! PackBits (TIFF 6.0 §9): a header byte `n`; 0 ..= 127 copies the next
+//! `PackBits` (TIFF 6.0 §9): a header byte `n`; 0 ..= 127 copies the next
 //! `n + 1` bytes, -127 ..= -1 repeats the next byte `1 - n` times, -128 is
 //! a no-op.
 
@@ -28,7 +28,7 @@ pub(crate) fn decode(data: &[u8], out: &mut [u8]) -> usize {
     w
 }
 
-/// Encode one row (PackBits runs never cross rows in TIFF).
+/// Encode one row (`PackBits` runs never cross rows in TIFF).
 pub(crate) fn encode_row(row: &[u8], out: &mut Vec<u8>) {
     let mut i = 0;
     while i < row.len() {
